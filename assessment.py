@@ -76,11 +76,24 @@ def _secret(*keys: str, default: str = "") -> str:
         except Exception:
             value = None
         if value:
-            return str(value)
+            return str(value).strip().strip('"').strip("'")
         value = os.getenv(key)
         if value:
-            return str(value)
+            return str(value).strip().strip('"').strip("'")
     return default
+
+
+def _normalize_ai_base_url(url: str) -> str:
+    url = (url or "").strip().rstrip("/")
+    if not url:
+        return url
+    lower = url.lower()
+    if lower.endswith("/v1") or "/v1/" in lower:
+        return url
+    # OpenAI SDK calls {base}/chat/completions; gateways like wqsoftware expect /v1.
+    if "wqsoftware.net" in lower or "openai" in lower:
+        return url + "/v1"
+    return url
 
 
 def _supabase_config() -> Tuple[str, Dict[str, str]]:
@@ -96,7 +109,9 @@ def _supabase_config() -> Tuple[str, Dict[str, str]]:
 
 def _ai_config() -> Tuple[str, str, str]:
     api_key = _secret("AI_API_KEY", "DEEPSEEK_API_KEY")
-    base_url = _secret("AI_BASE_URL", "DEEPSEEK_BASE_URL", default="https://api.deepseek.com")
+    base_url = _normalize_ai_base_url(
+        _secret("AI_BASE_URL", "DEEPSEEK_BASE_URL", default="https://api.deepseek.com")
+    )
     model = _secret("AI_MODEL_NAME", "DEEPSEEK_MODEL", default="deepseek-chat")
     return api_key, base_url, model
 
@@ -1099,6 +1114,7 @@ def render_innovation_app(*, embedded: bool = False) -> None:
         st.markdown(f"**{t['api_status']}**")
         if api_key:
             st.success(t["api_configured"])
+            st.caption(f"{model} · {base_url}")
         else:
             st.error(t["api_not_configured"])
         st.markdown("---")
