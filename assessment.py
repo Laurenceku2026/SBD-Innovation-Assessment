@@ -112,7 +112,7 @@ def _ai_config() -> Tuple[str, str, str]:
     base_url = _normalize_ai_base_url(
         _secret("AI_BASE_URL", "DEEPSEEK_BASE_URL", default="https://api.deepseek.com")
     )
-    model = _secret("AI_MODEL_NAME", "DEEPSEEK_MODEL", default="deepseek-chat")
+    model = _secret("AI_MODEL_NAME", "DEEPSEEK_MODEL", default="gpt-6.2-sol")
     return api_key, base_url, model
 
 
