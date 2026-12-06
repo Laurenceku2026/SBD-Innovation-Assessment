@@ -54,19 +54,14 @@ def t() -> dict:
     if zh:
         return {
             "title": "Innovation Assessment  创新评估",
-            "subtitle": "已开通用户可直接进入（本机已保存登录时自动进入）。未开通请申请访问。",
             "email": "工作邮箱",
             "password": "密码",
             "login": "进入应用",
             "continue": "继续",
             "welcome_back": "欢迎回来",
-            "enter_password": "请输入密码以进入 Innovation Assessment。",
             "different_email": "使用其他邮箱",
-            "identify_hint": "输入工作邮箱。已开通用户下一步输入密码；未开通则显示申请入口。",
-            "returning_hint": "本机曾成功登录过的用户会自动进入应用（约 30 天），无需再次填写表单。",
-            "apply_box_title": "还没有账号？申请访问",
+            "apply_box_title": "申请访问",
             "apply": "申请开通",
-            "apply_hint": "提交后由管理员审核。通过后会发邮件通知您如何登录。",
             "apply_msg": "备注（可选）",
             "apply_ok": "申请已提交，请等待管理员审核。",
             "login_fail": "密码不正确。",
@@ -120,19 +115,14 @@ def t() -> dict:
         }
     return {
         "title": "Innovation Assessment  创新评估",
-        "subtitle": "Approved users go straight in when this browser already has a saved session. New visitors: enter your work email.",
         "email": "Work email",
         "password": "Password",
         "login": "Enter app",
         "continue": "Continue",
         "welcome_back": "Welcome back",
-        "enter_password": "Enter your password to open Innovation Assessment.",
         "different_email": "Use a different email",
-        "identify_hint": "Enter your work email. Approved accounts continue to a password step; unknown emails get an apply box.",
-        "returning_hint": "If you signed in on this browser before, you are taken into the app automatically (about 30 days) — no form.",
-        "apply_box_title": "Not a user yet? Apply for access",
+        "apply_box_title": "Apply for access",
         "apply": "Apply for access",
-        "apply_hint": "An admin will review your request. After approval you will receive an email with how to sign in.",
         "apply_msg": "Note (optional)",
         "apply_ok": "Application submitted. Please wait for admin approval.",
         "login_fail": "Incorrect password.",
@@ -769,15 +759,14 @@ def _reset_gate(mode: str = "identify", email: str = "") -> None:
 
 
 def _render_apply_box(labels: dict, *, default_email: str = "") -> None:
-    """Prominent apply CTA for visitors who are not approved users."""
+    """Apply CTA for visitors who are not approved users."""
     st.markdown(
         f"""
         <div style="border:1px solid #c5d4e8;background:#f4f8fc;border-radius:12px;
         padding:1.1rem 1.25rem;margin:0.75rem 0 0.25rem 0;">
-          <div style="font-weight:600;font-size:1.05rem;margin-bottom:0.35rem;">
+          <div style="font-weight:600;font-size:1.05rem;">
             {html.escape(labels["apply_box_title"])}
           </div>
-          <div style="color:#4a5568;font-size:0.92rem;">{html.escape(labels["apply_hint"])}</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -827,11 +816,8 @@ def render_user_gate() -> None:
     col1, col2, col3 = st.columns([1, 3, 1])
     with col2:
         st.markdown(f"<h1 style='text-align:center;'>{labels['title']}</h1>", unsafe_allow_html=True)
-        st.markdown(f"<p style='text-align:center;color:gray;'>{labels['subtitle']}</p>", unsafe_allow_html=True)
-        st.caption(labels["returning_hint"])
 
         if mode == "identify":
-            st.caption(labels["identify_hint"])
             with st.form("sbd_identify_form", border=True):
                 email = st.text_input(labels["email"], key="identify_email")
                 submitted = st.form_submit_button(labels["continue"], type="primary", use_container_width=True)
@@ -853,7 +839,6 @@ def render_user_gate() -> None:
 
         elif mode == "password":
             st.success(f"{labels['welcome_back']} — {known_email}")
-            st.caption(labels["enter_password"])
             with st.form("sbd_password_form", border=True):
                 password = st.text_input(labels["password"], type="password", key="login_password")
                 submitted = st.form_submit_button(labels["login"], type="primary", use_container_width=True)
