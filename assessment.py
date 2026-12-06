@@ -1097,11 +1097,33 @@ def build_voc_excel_bytes(
     return buf.getvalue()
 
 
-def set_app_language(lang: str) -> None:
+# Bump when the product default language policy changes so stale zh session/URL prefs reset.
+LANG_POLICY = "en_default_v2"
+
+
+def set_app_language(lang: str, *, user_choice: bool = False) -> None:
     if lang not in ("zh", "en"):
         lang = "en"
     st.session_state.lang = lang
     st.query_params["lang"] = lang
+    # Any explicit set (button or init after migration) stamps the policy so we do not thrash.
+    if user_choice or st.session_state.get("sbd_lang_policy") != LANG_POLICY:
+        st.session_state.sbd_lang_policy = LANG_POLICY
+
+
+def ensure_english_default_language() -> None:
+    """Force English once when upgrading from Chinese-default builds or stale lang prefs.
+
+    Old Streamlit sessions and ?lang=zh URLs kept Chinese after the default flipped to English.
+    A one-time policy bump resets those; after that, an explicit 中文 click is respected.
+    """
+    if st.session_state.get("sbd_lang_policy") == LANG_POLICY:
+        if st.session_state.get("lang") not in ("zh", "en"):
+            set_app_language("en")
+        return
+    # Ignore stale query/session Chinese from pre-English-default deploys.
+    set_app_language("en", user_choice=False)
+    st.session_state.sbd_lang_policy = LANG_POLICY
 
 
 def _title_html(label: str) -> str:
@@ -1185,11 +1207,11 @@ def render_innovation_app(*, embedded: bool = False) -> None:
         col1, col2, col3 = st.columns([8, 1, 1])
         with col2:
             if st.button("中文", key="zh_btn", type="primary"):
-                set_app_language("zh")
+                set_app_language("zh", user_choice=True)
                 st.rerun()
         with col3:
             if st.button("English", key="en_btn", type="primary"):
-                set_app_language("en")
+                set_app_language("en", user_choice=True)
                 st.rerun()
 
     render_enterprise_main_brand()
@@ -1499,6 +1521,7 @@ def run_standalone() -> None:
         st.session_state.username = st.session_state.user_email.split("@")[0]
     else:
         st.session_state.username = st.session_state.get("username") or "User"
+    ensure_english_default_language()
     if "lang" not in st.session_state or st.session_state.lang not in ("zh", "en"):
         set_app_language(user.get("lang") or "en")
     if user.get("organization_id"):
