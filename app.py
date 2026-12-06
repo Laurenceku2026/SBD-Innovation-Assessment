@@ -20,7 +20,7 @@ from email_smtp import send_email, smtp_configured
 from portal_enterprise_ui import ensure_enterprise_session_defaults, enterprise_brand_markup
 import sbd_db
 
-st.set_page_config(page_title="SBD Innovation Assessment", page_icon="🔹", layout="wide")
+st.set_page_config(page_title="Innovation Assessment", page_icon="🔹", layout="wide")
 
 REMEMBER_DAYS = 30
 TOKEN_QUERY = "sbd"
@@ -53,7 +53,7 @@ def t() -> dict:
     zh = st.session_state.get("lang", "en") == "zh"
     if zh:
         return {
-            "title": "Innovation Assessment  创新评估",
+            "title": "Innovation Assessment 创新评估",
             "email": "工作邮箱",
             "password": "密码",
             "login": "进入应用",
@@ -114,7 +114,7 @@ def t() -> dict:
             "rejected_ok": "已拒绝该申请。",
         }
     return {
-        "title": "Innovation Assessment  创新评估",
+        "title": "Innovation Assessment",
         "email": "Work email",
         "password": "Password",
         "login": "Enter app",
