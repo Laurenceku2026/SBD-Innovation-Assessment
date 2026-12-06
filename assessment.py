@@ -513,7 +513,7 @@ Output English Markdown only.
 
 TEXTS = {
     "zh": {
-        "title": "创新分析系统",
+        "title": "Innovation Assessment 创新评估",
         "back": "← 返回应用导航",
         "return_portal": "返回门户",
         "sidebar_analyst": "分析师信息",
@@ -612,7 +612,7 @@ TEXTS = {
         "footer": "创新分析模块 · 证据优先于推断",
     },
     "en": {
-        "title": "Innovation Analysis System",
+        "title": "Innovation Assessment",
         "back": "← Back to app navigation",
         "return_portal": "Back to portal",
         "sidebar_analyst": "Analyst",
@@ -1508,7 +1508,7 @@ def render_innovation_app(*, embedded: bool = False) -> None:
 def run_standalone() -> None:
     """Standalone Streamlit Cloud entry, same SSO pattern as Product Feasibility."""
     try:
-        st.set_page_config(page_title="Innovation Analysis System", page_icon="🔹", layout="wide")
+        st.set_page_config(page_title="Innovation Assessment", page_icon="🔹", layout="wide")
     except Exception:
         pass
     from subscription_utils import require_portal_user
