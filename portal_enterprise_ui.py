@@ -22,7 +22,7 @@ def _normalize_name_display_mode(value: Any) -> str:
     return mode if mode in ("zh", "en") else "auto"
 
 
-def _resolve_organization_display_name(lang: str = "zh") -> str:
+def _resolve_organization_display_name(lang: str = "en") -> str:
     name_zh = (st.session_state.get("organization_name_zh") or "").strip()
     name_en = (st.session_state.get("organization_name_en") or "").strip()
     legacy = (st.session_state.get("organization_name") or "").strip()
@@ -136,7 +136,7 @@ def load_enterprise_branding(supabase_url: str, headers: Dict[str, str]) -> None
 
 
 def enterprise_display_name() -> str:
-    lang = st.session_state.get("lang", "zh")
+    lang = st.session_state.get("lang", "en")
     return _resolve_organization_display_name(lang)
 
 

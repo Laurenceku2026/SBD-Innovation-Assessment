@@ -72,7 +72,7 @@ def send_email(
 def build_password_reset_email(
     *,
     reset_url: str,
-    lang: str = "zh",
+    lang: str = "en",
     app_name: str = "TechLife Suite",
 ) -> Tuple[str, str, str]:
     """返回 (subject, text, html)。"""

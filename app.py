@@ -11,7 +11,11 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
-from assessment import render_innovation_app, set_app_language
+from assessment import (
+    ensure_english_default_language,
+    render_innovation_app,
+    set_app_language,
+)
 from email_smtp import send_email, smtp_configured
 from portal_enterprise_ui import ensure_enterprise_session_defaults, enterprise_brand_markup
 import sbd_db
@@ -46,19 +50,28 @@ def jwt_secret() -> str:
 
 
 def t() -> dict:
-    zh = st.session_state.get("lang", "zh") == "zh"
+    zh = st.session_state.get("lang", "en") == "zh"
     if zh:
         return {
             "title": "Innovation Assessment  创新评估",
-            "subtitle": "请使用已开通的邮箱登录。新用户请先申请开通。",
-            "email": "邮箱",
+            "subtitle": "已开通用户可直接进入（本机已保存登录时自动进入）。未开通请申请访问。",
+            "email": "工作邮箱",
             "password": "密码",
-            "login": "登录",
+            "login": "进入应用",
+            "continue": "继续",
+            "welcome_back": "欢迎回来",
+            "enter_password": "请输入密码以进入 Innovation Assessment。",
+            "different_email": "使用其他邮箱",
+            "identify_hint": "输入工作邮箱。已开通用户下一步输入密码；未开通则显示申请入口。",
+            "returning_hint": "本机曾成功登录过的用户会自动进入应用（约 30 天），无需再次填写表单。",
+            "apply_box_title": "还没有账号？申请访问",
             "apply": "申请开通",
             "apply_hint": "提交后由管理员审核。通过后会发邮件通知您如何登录。",
             "apply_msg": "备注（可选）",
             "apply_ok": "申请已提交，请等待管理员审核。",
-            "login_fail": "邮箱或密码不正确，或账号尚未开通。",
+            "login_fail": "密码不正确。",
+            "not_a_user": "该邮箱尚未开通。请在下方申请访问。",
+            "already_user": "该邮箱已开通，请输入密码进入。",
             "pending": "该邮箱已提交申请，正在等待审核。",
             "disabled": "该账号已被停用，请联系管理员。",
             "chinese": "中文",
@@ -107,15 +120,24 @@ def t() -> dict:
         }
     return {
         "title": "Innovation Assessment  创新评估",
-        "subtitle": "Sign in with an approved email. New users should apply first.",
-        "email": "Email",
+        "subtitle": "Approved users go straight in when this browser already has a saved session. New visitors: enter your work email.",
+        "email": "Work email",
         "password": "Password",
-        "login": "Sign in",
+        "login": "Enter app",
+        "continue": "Continue",
+        "welcome_back": "Welcome back",
+        "enter_password": "Enter your password to open Innovation Assessment.",
+        "different_email": "Use a different email",
+        "identify_hint": "Enter your work email. Approved accounts continue to a password step; unknown emails get an apply box.",
+        "returning_hint": "If you signed in on this browser before, you are taken into the app automatically (about 30 days) — no form.",
+        "apply_box_title": "Not a user yet? Apply for access",
         "apply": "Apply for access",
         "apply_hint": "An admin will review your request. After approval you will receive an email with how to sign in.",
         "apply_msg": "Note (optional)",
         "apply_ok": "Application submitted. Please wait for admin approval.",
-        "login_fail": "Wrong email or password, or the account is not approved yet.",
+        "login_fail": "Incorrect password.",
+        "not_a_user": "This email is not approved yet. Apply for access below.",
+        "already_user": "This email is already approved. Enter your password to continue.",
         "pending": "This email has a pending application.",
         "disabled": "This account is disabled. Contact an administrator.",
         "chinese": "中文",
@@ -166,18 +188,21 @@ def t() -> dict:
 
 def _init_state() -> None:
     defaults = {
-        "lang": "zh",
+        "lang": "en",
         "sbd_authenticated": False,
         "sbd_user_email": "",
         "sbd_admin": False,
         "show_admin_login": False,
         "sbd_shell": True,
+        "sbd_gate_mode": "identify",
+        "sbd_gate_email": "",
     }
     for k, v in defaults.items():
         if k not in st.session_state:
             st.session_state[k] = v
+    ensure_english_default_language()
     if st.session_state.lang not in ("zh", "en"):
-        st.session_state.lang = "zh"
+        st.session_state.lang = "en"
     ensure_enterprise_session_defaults()
 
 
@@ -548,12 +573,12 @@ def render_top_buttons(*, show_gear: bool) -> None:
     with col2:
         if st.button(labels["chinese"], key="zh_btn", use_container_width=True, type="primary"):
             if st.session_state.lang != "zh":
-                set_app_language("zh")
+                set_app_language("zh", user_choice=True)
                 st.rerun()
     with col3:
         if st.button(labels["english"], key="en_btn", use_container_width=True, type="primary"):
             if st.session_state.lang != "en":
-                set_app_language("en")
+                set_app_language("en", user_choice=True)
                 st.rerun()
     with col4:
         if show_gear and st.button("⚙️", key="gear_btn", help="Admin Login", use_container_width=True):
@@ -733,56 +758,143 @@ def render_admin_panel() -> None:
             st.rerun()
 
 
+def _reset_gate(mode: str = "identify", email: str = "") -> None:
+    st.session_state.sbd_gate_mode = mode
+    st.session_state.sbd_gate_email = sbd_db.normalize_email(email)
+    if mode == "identify":
+        st.session_state.pop("apply_email", None)
+        st.session_state.pop("apply_msg", None)
+        st.session_state.pop("identify_email", None)
+        st.session_state.pop("login_password", None)
+
+
+def _render_apply_box(labels: dict, *, default_email: str = "") -> None:
+    """Prominent apply CTA for visitors who are not approved users."""
+    st.markdown(
+        f"""
+        <div style="border:1px solid #c5d4e8;background:#f4f8fc;border-radius:12px;
+        padding:1.1rem 1.25rem;margin:0.75rem 0 0.25rem 0;">
+          <div style="font-weight:600;font-size:1.05rem;margin-bottom:0.35rem;">
+            {html.escape(labels["apply_box_title"])}
+          </div>
+          <div style="color:#4a5568;font-size:0.92rem;">{html.escape(labels["apply_hint"])}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    if default_email and not st.session_state.get("apply_email"):
+        st.session_state.apply_email = default_email
+    with st.form("sbd_apply_form", border=False):
+        apply_email = st.text_input(labels["email"], key="apply_email")
+        apply_msg = st.text_area(labels["apply_msg"], key="apply_msg")
+        applied = st.form_submit_button(labels["apply"], type="primary", use_container_width=True)
+        if applied:
+            email_n = sbd_db.normalize_email(apply_email)
+            if "@" not in email_n:
+                st.error(labels["email"])
+            else:
+                existing = sbd_db.get_user(email_n)
+                if existing and existing.get("status") == "approved":
+                    st.info(labels["already_user"])
+                    _reset_gate("password", email_n)
+                    st.rerun()
+                if not existing:
+                    sbd_db.upsert_user(email_n, status="pending")
+                request_id = sbd_db.create_access_request(email_n, apply_msg)
+                ok, err = notify_admins_of_request(email_n, apply_msg, request_id)
+                st.success(labels["apply_ok"])
+                if ok:
+                    st.info(labels["mail_admin_ok"])
+                elif err == "no_admin_email":
+                    st.warning(labels["mail_no_admin"])
+                else:
+                    st.warning(labels["mail_admin_fail"] + str(err))
+                _reset_gate("pending", email_n)
+                st.rerun()
+
+
 def render_user_gate() -> None:
+    """SharePoint-like gate: saved session → app; email first; password only for approved users; else apply CTA.
+
+    Security: never auto-enter from email alone. Returning users need a signed 30-day JWT
+    (localStorage + ?sbd=) from a prior successful password login. True Microsoft/Entra SSO
+    would need Azure AD app registration + client secrets (see README).
+    """
     labels = t()
+    mode = st.session_state.get("sbd_gate_mode") or "identify"
+    known_email = sbd_db.normalize_email(st.session_state.get("sbd_gate_email") or "")
+
     col1, col2, col3 = st.columns([1, 3, 1])
     with col2:
         st.markdown(f"<h1 style='text-align:center;'>{labels['title']}</h1>", unsafe_allow_html=True)
         st.markdown(f"<p style='text-align:center;color:gray;'>{labels['subtitle']}</p>", unsafe_allow_html=True)
-        with st.form("sbd_login_form", border=True):
-            email = st.text_input(labels["email"], key="login_email")
-            password = st.text_input(labels["password"], type="password", key="login_password")
-            submitted = st.form_submit_button(labels["login"], type="primary", use_container_width=True)
-            if submitted:
-                email_n = sbd_db.normalize_email(email)
-                user = sbd_db.get_user(email_n)
-                if not user:
-                    st.error(labels["login_fail"])
-                elif user.get("status") == "pending":
-                    st.warning(labels["pending"])
-                elif user.get("status") != "approved":
-                    st.error(labels["disabled"])
-                elif not sbd_db.verify_password(password, user.get("password_hash") or ""):
-                    st.error(labels["login_fail"])
-                else:
-                    _enter_user(email_n, record=True, persist=True)
-                    st.rerun()
+        st.caption(labels["returning_hint"])
 
-        st.caption(labels["apply_hint"])
-        with st.form("sbd_apply_form", border=True):
-            apply_email = st.text_input(labels["email"], key="apply_email")
-            apply_msg = st.text_area(labels["apply_msg"], key="apply_msg")
-            applied = st.form_submit_button(labels["apply"], use_container_width=True)
-            if applied:
-                email_n = sbd_db.normalize_email(apply_email)
-                if "@" not in email_n:
-                    st.error(labels["email"])
-                else:
-                    existing = sbd_db.get_user(email_n)
-                    if existing and existing.get("status") == "approved":
-                        st.info(labels["login"] if st.session_state.lang == "en" else "该邮箱已开通，请直接登录。")
+        if mode == "identify":
+            st.caption(labels["identify_hint"])
+            with st.form("sbd_identify_form", border=True):
+                email = st.text_input(labels["email"], key="identify_email")
+                submitted = st.form_submit_button(labels["continue"], type="primary", use_container_width=True)
+                if submitted:
+                    email_n = sbd_db.normalize_email(email)
+                    if "@" not in email_n:
+                        st.error(labels["email"])
                     else:
-                        if not existing:
-                            sbd_db.upsert_user(email_n, status="pending")
-                        request_id = sbd_db.create_access_request(email_n, apply_msg)
-                        ok, err = notify_admins_of_request(email_n, apply_msg, request_id)
-                        st.success(labels["apply_ok"])
-                        if ok:
-                            st.info(labels["mail_admin_ok"])
-                        elif err == "no_admin_email":
-                            st.warning(labels["mail_no_admin"])
+                        user = sbd_db.get_user(email_n)
+                        if user and user.get("status") == "approved":
+                            _reset_gate("password", email_n)
+                        elif user and user.get("status") == "pending":
+                            _reset_gate("pending", email_n)
+                        elif user:
+                            _reset_gate("disabled", email_n)
                         else:
-                            st.warning(labels["mail_admin_fail"] + str(err))
+                            _reset_gate("apply", email_n)
+                        st.rerun()
+
+        elif mode == "password":
+            st.success(f"{labels['welcome_back']} — {known_email}")
+            st.caption(labels["enter_password"])
+            with st.form("sbd_password_form", border=True):
+                password = st.text_input(labels["password"], type="password", key="login_password")
+                submitted = st.form_submit_button(labels["login"], type="primary", use_container_width=True)
+                if submitted:
+                    user = sbd_db.get_user(known_email)
+                    if not user or user.get("status") != "approved":
+                        st.error(labels["not_a_user"])
+                        _reset_gate("apply", known_email)
+                        st.rerun()
+                    elif not sbd_db.verify_password(password, user.get("password_hash") or ""):
+                        st.error(labels["login_fail"])
+                    else:
+                        _enter_user(known_email, record=True, persist=True)
+                        _reset_gate("identify", "")
+                        st.rerun()
+            if st.button(labels["different_email"], key="gate_diff_email_pw"):
+                _reset_gate("identify", "")
+                st.rerun()
+
+        elif mode == "pending":
+            st.warning(labels["pending"])
+            if known_email:
+                st.caption(known_email)
+            if st.button(labels["different_email"], key="gate_diff_email_pending"):
+                _reset_gate("identify", "")
+                st.rerun()
+
+        elif mode == "disabled":
+            st.error(labels["disabled"])
+            if known_email:
+                st.caption(known_email)
+            if st.button(labels["different_email"], key="gate_diff_email_disabled"):
+                _reset_gate("identify", "")
+                st.rerun()
+
+        else:  # apply
+            st.info(labels["not_a_user"])
+            _render_apply_box(labels, default_email=known_email)
+            if st.button(labels["different_email"], key="gate_diff_email_apply"):
+                _reset_gate("identify", "")
+                st.rerun()
 
 
 def _handle_assessment_side_effects() -> None:
@@ -792,7 +904,7 @@ def _handle_assessment_side_effects() -> None:
     change = st.session_state.pop("_sbd_change_pw", None)
     if change:
         pw, pw2 = change
-        lang = st.session_state.get("lang", "zh")
+        lang = st.session_state.get("lang", "en")
         if not pw or pw != pw2 or len(pw) < 6:
             st.sidebar.error("两次密码不一致或过短" if lang == "zh" else "Passwords do not match or are too short.")
         else:
@@ -803,9 +915,11 @@ def _handle_assessment_side_effects() -> None:
 
 def main() -> None:
     _init_state()
+    ensure_english_default_language()
     _remember_bridge()
     _restore_session()
     st.session_state.sbd_shell = True
+    # Keep URL/query in sync with the (possibly migrated) session language.
     set_app_language(st.session_state.lang)
     if consume_review_link():
         return
@@ -822,6 +936,7 @@ def main() -> None:
         render_admin_login()
         return
 
+    # Returning approved users with a valid remember JWT skip the gate entirely.
     if not st.session_state.sbd_authenticated:
         render_top_brand()
         render_top_buttons(show_gear=True)
