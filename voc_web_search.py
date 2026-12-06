@@ -55,37 +55,51 @@ MARKET_PROFILES: Dict[str, Dict[str, Any]] = {
         "label_en": "United States",
         "region_zh": "wt-wt",
         "region_en": "us-en",
-        "platforms": ["YouTube", "Home Depot", "Lowe's", "ContractorTalk", "Amazon", "Reddit"],
+        # Prefer US consumer/media channels; keep big-box + pro forums as secondary.
+        "platforms": ["Reddit", "YouTube", "Amazon", "Home Depot", "Lowe's", "ContractorTalk", "Wirecutter"],
         "info_channels_zh": [
-            "Home Depot / Lowe's 门店导购与货架评价",
+            "Reddit 用户抱怨与使用体验",
             "YouTube 测评与安装视频",
-            "专业论坛 ContractorTalk / Reddit",
-            "Amazon / 品牌站评论",
+            "Amazon.com 星级评论与退货理由",
+            "Home Depot / Lowe's 门店导购与货架评价",
+            "专业论坛 ContractorTalk",
             "承包商/工匠口碑推荐",
             "行业展会（IBS、LightFair 等）",
             "专业杂志与买家指南（Wirecutter 等）",
         ],
         "info_channels_en": [
-            "Home Depot / Lowe's store staff and shelf reviews",
+            "Reddit threads (complaints, DIY, trades)",
             "YouTube reviews and install videos",
-            "Pro forums (ContractorTalk, Reddit)",
-            "Amazon / brand-site reviews",
+            "Amazon.com star reviews and return reasons",
+            "Home Depot / Lowe's store staff and shelf reviews",
+            "Pro forums (ContractorTalk)",
             "Contractor / tradesperson word-of-mouth",
             "Trade shows (IBS, LightFair)",
             "Pro magazines and buying guides (Wirecutter)",
         ],
+        # Keep zh light for USA — English US media is the priority evidence source.
         "site_hints_zh": [
-            "{p} 美国 测评",
+            "{p} 美国 Reddit 评价",
             "{p} site:youtube.com 评测",
+            "{p} site:amazon.com 评价",
         ],
+        # Ordered so Reddit / YouTube / Amazon always run even if query budget is tight.
         "site_hints_en": [
+            "{p} site:reddit.com review",
+            "{p} site:reddit.com problem OR complaint OR issue",
             "{p} site:youtube.com review",
+            "{p} site:youtube.com \"honest review\" OR problems",
+            "{p} site:amazon.com review",
+            "{p} site:amazon.com \"customer reviews\" OR returned",
             "{p} site:homedepot.com review",
             "{p} site:lowes.com review",
             "{p} site:contractortalk.com",
-            "{p} site:amazon.com review",
-            "{p} site:reddit.com problem",
+            "{p} site:wirecutter.com",
+            "{p} \"customer review\" OR \"user complaint\" USA",
         ],
+        "max_queries_per_lang": 11,
+        "max_per_query": 8,
+        "prefer_en": True,
     },
     "europe": {
         "label_zh": "欧洲",
@@ -326,32 +340,59 @@ def _ddg_search(query: str, region: str, max_results: int) -> List[Dict[str, str
     return rows
 
 
+# US consumer/media channels to enrich when searching pain hypotheses on the USA market.
+_US_VOC_EXTRA_HINTS = [
+    "{p} site:reddit.com",
+    "{p} site:youtube.com",
+    "{p} site:amazon.com",
+]
+
+
 def search_market_voc(
     market_name: str,
     product_zh: str,
     product_en: str,
     *,
-    max_per_query: int = 5,
-    max_queries_per_lang: int = 5,
+    max_per_query: Optional[int] = None,
+    max_queries_per_lang: Optional[int] = None,
+    hints_override: Optional[Dict[str, List[str]]] = None,
 ) -> Tuple[List[Dict[str, str]], List[str]]:
-    """Return (hits, errors). Always attempts Chinese + English queries."""
+    """Return (hits, errors). Attempts Chinese + English queries (EN-first for USA)."""
     profile = MARKET_PROFILES[normalize_market_key(market_name)]
     hits: List[Dict[str, str]] = []
     errors: List[str] = []
     seen = set()
 
-    jobs = [
-        ("zh", product_zh or product_en, profile["site_hints_zh"], profile["region_zh"]),
-        ("en", product_en or product_zh, profile["site_hints_en"], profile["region_en"]),
-    ]
+    per_query = int(max_per_query if max_per_query is not None else profile.get("max_per_query", 5))
+    per_lang = int(
+        max_queries_per_lang if max_queries_per_lang is not None else profile.get("max_queries_per_lang", 5)
+    )
+    zh_hints = (hints_override or {}).get("zh") or profile["site_hints_zh"]
+    en_hints = (hints_override or {}).get("en") or profile["site_hints_en"]
+
+    # Prefer English US media for USA: run EN queries first and give them the full budget.
+    if profile.get("prefer_en"):
+        jobs = [
+            ("en", product_en or product_zh, en_hints, profile["region_en"]),
+            ("zh", product_zh or product_en, zh_hints, profile["region_zh"]),
+        ]
+    else:
+        jobs = [
+            ("zh", product_zh or product_en, zh_hints, profile["region_zh"]),
+            ("en", product_en or product_zh, en_hints, profile["region_en"]),
+        ]
     for query_lang, product, hints, region in jobs:
         product = (product or "").strip()
         if not product:
             continue
-        for hint in hints[:max_queries_per_lang]:
+        lang_budget = per_lang
+        if profile.get("prefer_en") and query_lang == "zh":
+            # USA: keep a small zh pass; do not starve Reddit/YouTube/Amazon EN queries.
+            lang_budget = min(lang_budget, 3)
+        for hint in hints[:lang_budget]:
             query = hint.format(p=product)
             try:
-                results = _ddg_search(query, region, max_per_query)
+                results = _ddg_search(query, region, per_query)
             except Exception as exc:
                 errors.append(f"{market_name}/{query_lang}: {exc}")
                 continue
@@ -386,17 +427,38 @@ def search_all_markets(
     all_hits: List[Dict[str, str]] = []
     all_errors: List[str] = []
     by_market: Dict[str, List[Dict[str, str]]] = {}
-    extras = [t.strip() for t in (extra_terms or []) if t and t.strip()][:4]
+    extras = [t.strip() for t in (extra_terms or []) if t and t.strip()][:6]
     for market in markets:
+        market_key = normalize_market_key(market)
         hits, errors = search_market_voc(market, product_zh, product_en)
         for term in extras:
-            more, more_err = search_market_voc(
-                market, term, term, max_per_query=3, max_queries_per_lang=2
-            )
+            if market_key == "usa":
+                # Pain hypotheses on USA: force Reddit / YouTube / Amazon coverage.
+                more, more_err = search_market_voc(
+                    market,
+                    term,
+                    term,
+                    max_per_query=5,
+                    max_queries_per_lang=3,
+                    hints_override={"en": _US_VOC_EXTRA_HINTS, "zh": []},
+                )
+            else:
+                more, more_err = search_market_voc(
+                    market, term, term, max_per_query=3, max_queries_per_lang=2
+                )
             hits.extend(more)
             errors.extend(more_err)
-        by_market[market] = hits
-        all_hits.extend(hits)
+        # De-dup after extras so n reflects unique URLs.
+        deduped: List[Dict[str, str]] = []
+        seen_urls = set()
+        for hit in hits:
+            key = hit.get("url") or f"{hit.get('title')}|{hit.get('snippet')}"
+            if not key or key in seen_urls:
+                continue
+            seen_urls.add(key)
+            deduped.append(hit)
+        by_market[market] = deduped
+        all_hits.extend(deduped)
         all_errors.extend(errors)
     return {
         "n": len(all_hits),

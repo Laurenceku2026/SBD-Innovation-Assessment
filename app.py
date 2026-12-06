@@ -46,7 +46,7 @@ def jwt_secret() -> str:
 
 
 def t() -> dict:
-    zh = st.session_state.get("lang", "zh") == "zh"
+    zh = st.session_state.get("lang", "en") == "zh"
     if zh:
         return {
             "title": "Innovation Assessment  创新评估",
@@ -166,7 +166,7 @@ def t() -> dict:
 
 def _init_state() -> None:
     defaults = {
-        "lang": "zh",
+        "lang": "en",
         "sbd_authenticated": False,
         "sbd_user_email": "",
         "sbd_admin": False,
@@ -177,7 +177,7 @@ def _init_state() -> None:
         if k not in st.session_state:
             st.session_state[k] = v
     if st.session_state.lang not in ("zh", "en"):
-        st.session_state.lang = "zh"
+        st.session_state.lang = "en"
     ensure_enterprise_session_defaults()
 
 
@@ -792,7 +792,7 @@ def _handle_assessment_side_effects() -> None:
     change = st.session_state.pop("_sbd_change_pw", None)
     if change:
         pw, pw2 = change
-        lang = st.session_state.get("lang", "zh")
+        lang = st.session_state.get("lang", "en")
         if not pw or pw != pw2 or len(pw) < 6:
             st.sidebar.error("两次密码不一致或过短" if lang == "zh" else "Passwords do not match or are too short.")
         else:

@@ -368,7 +368,7 @@ Desirability=痛点与 VOC；Viability=创新的商业价值；Feasibility=技�
 仅补充用户痛点框未覆盖的主张。
 
 ## D2 检索获得的 VOC（唯一证据来源）
-每市场：信息渠道、中文检索、英文检索、YouTuber/测评/评论、该市场痛点。跨市场汇总。网页 VOC {search_n} 条。必须区分：印证了用户假设的、以及用户没写但检索发现的新痛点。
+每市场：信息渠道、检索结果、该市场痛点。美国市场优先 Reddit / YouTube / Amazon 等消费者媒体。跨市场汇总。网页 VOC {search_n} 条。必须区分：印证了用户假设的、以及用户没写但检索发现的新痛点。
 
 ## D3 信息获取渠道（尽量列全）
 每市场一张表。必须覆盖 CHANNEL_GUIDE。
@@ -469,7 +469,7 @@ Columns: user wording, verdict, n (hits for this pain), N (total VOC hits this r
 Unsupported rows must not raise D.
 ## D1b Extra claims from the short description only if not already in the pain box.
 Product description: {product_description}
-## D2 VOC obtained by search (the only evidence source). Chinese+English, YouTubers/reviews, {search_n} hits. Separate: supports user hypothesis vs newly discovered pains.
+## D2 VOC obtained by search (the only evidence source). Prefer US consumer/media channels (Reddit, YouTube, Amazon, Home Depot/Lowe's, forums) when the United States is a target market. {search_n} hits. Separate: supports user hypothesis vs newly discovered pains.
 ## D3 Information channels — cover CHANNEL_GUIDE
 <<<CHANNEL_GUIDE>>>
 ## D4 JTBD by market
@@ -518,7 +518,7 @@ TEXTS = {
         "return_portal": "返回门户",
         "sidebar_analyst": "分析师信息",
         "sidebar_title": "分析说明",
-        "sidebar_how": """本系统把你填写的痛点和技术创新当作**假设**，再用 AI 中英文网页检索去印证或证伪，而不是让你自己贴 VOC。
+        "sidebar_how": """本系统把你填写的痛点和技术创新当作**假设**，再用网页 VOC 检索去印证或证伪（美国市场优先 Reddit / YouTube / Amazon），而不是让你自己贴 VOC。
 
 **怎么做分析**
 1. 填写产品、市场，以及你认为的痛点与技术创新。
@@ -587,10 +587,10 @@ TEXTS = {
         "other_info": "其他信息",
         "other_ph": "已有调研、竞品、特殊约束等",
         "voc_title": "VOC 证据（可选粘贴，中英文均可）",
-        "voc_caption": "一行一条，中英文都行。格式：[渠道] 原文。系统还会按每个目标市场做中文+英文网页检索（YouTube、测评、评论）。",
+        "voc_caption": "一行一条，中英文都行。格式：[渠道] 原文。系统还会按市场检索网页 VOC；美国市场优先 Reddit、YouTube、Amazon 等消费者渠道。",
         "voc_ph": "[Amazon] 清洗太麻烦，内壁发霉，已退货\n[小红书] 噪音太大晚上不敢开\n[访谈] 每周清洁要半小时，拆不干净\n[工单] 漏水泡坏地板要求赔偿",
         "voc_preview": "已识别粘贴 {n} 条，渠道分布：{channels}",
-        "web_search_label": "按目标市场做中文+英文网页检索（YouTuber / 测评 / 评论）",
+        "web_search_label": "按目标市场网页检索 VOC（美国优先 Reddit / YouTube / Amazon）",
         "pain_threshold_label": "痛点纳入阈值 P（1–10）",
         "pain_threshold_help": "P=0.3×频次+0.3×严重度+0.2×未满足+0.2×付费意愿。第7部分先出 Top N；凡 P≥阈值的机会全部列入，所以可以多于 N 条。默认 1.0。",
         "top_n_label": "至少输出机会数（Top N）",
@@ -617,16 +617,16 @@ TEXTS = {
         "return_portal": "Back to portal",
         "sidebar_analyst": "Analyst",
         "sidebar_title": "How analysis works",
-        "sidebar_how": """Your pain points and technical innovations are **hypotheses**. The system searches the web in Chinese and English to prove or disprove them. You do not paste VOC.
+        "sidebar_how": """Your pain points and technical innovations are **hypotheses**. The system searches the web to prove or disprove them, with US consumer media prioritized (Reddit, YouTube, Amazon). You do not paste VOC.
 
 **How it runs**
 1. Enter the product, markets, and the pains/tech you believe matter.
-2. The app searches reviews, social, patents, and competitors by market.
+2. The app searches reviews, social, patents, and competitors by market (US: Reddit / YouTube / Amazon first).
 3. Each hypothesis is marked supported / partial / not found / contradicted; new real pains are added.
 4. Scores are combined into innovation index I.
 
 **Where pains come from**
-- Only evidence source: bilingual VOC search (YouTubers, reviews, store comments)
+- Only evidence source: web VOC search (US consumer/media channels prioritized)
 - First check whether your listed hypotheses appear in real user language
 - Then add high-frequency pains you did not list
 
@@ -649,7 +649,7 @@ TEXTS = {
         "api_configured": "✅ Configured",
         "api_not_configured": "❌ Missing AI_API_KEY or DEEPSEEK_API_KEY in Secrets",
         "input_title": "📝 Product information",
-        "input_lang_hint": "Chinese or English input is fine. UI language only controls the report language. Search always runs in both Chinese and English.",
+        "input_lang_hint": "Chinese or English input is fine. UI defaults to English. Search prioritizes US consumer media (Reddit, YouTube, Amazon) when the United States is selected.",
         "basic_info": "Basics",
         "product_name": "Product name",
         "product_name_ph": "e.g., Smart pet fountain / 宠物智能饮水机",
@@ -686,10 +686,10 @@ TEXTS = {
         "other_info": "Other information",
         "other_ph": "Existing research, competitors, constraints",
         "voc_title": "VOC evidence (optional paste; Chinese or English)",
-        "voc_caption": "One item per line, Chinese or English. Format: [channel] quote. The app also runs Chinese+English web search per selected market (YouTube, reviews, comments).",
+        "voc_caption": "One item per line, Chinese or English. Format: [channel] quote. The app also searches web VOC per market, with US consumer media prioritized (Reddit, YouTube, Amazon).",
         "voc_ph": "[Amazon] Too hard to clean, mold inside, returned\n[Xiaohongshu] Too noisy at night\n[Interview] Weekly cleaning takes 30 minutes\n[Ticket] Leak damaged the floor",
         "voc_preview": "Recognized {n} pasted items, by channel: {channels}",
-        "web_search_label": "Run Chinese+English web search per market (YouTubers / reviews / comments)",
+        "web_search_label": "Run web VOC search per market (US priority: Reddit / YouTube / Amazon)",
         "pain_threshold_label": "Pain inclusion threshold P (1–10)",
         "pain_threshold_help": "P=0.3×frequency+0.3×severity+0.2×unmet+0.2×WTP. Part 7 always lists Top N, then adds every opportunity with P≥threshold (so it can exceed N). Default 1.0.",
         "top_n_label": "Minimum opportunities (Top N)",
@@ -717,31 +717,68 @@ def _call_llm(prompt: str, api_key: str, base_url: str, model: str, *, max_token
     from openai import OpenAI
 
     client = OpenAI(api_key=api_key, base_url=base_url)
-    response = client.chat.completions.create(
-        model=model,
-        messages=[{"role": "user", "content": prompt}],
-        temperature=temperature,
-        max_tokens=max_tokens,
-    )
+    kwargs = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+    }
+    try:
+        response = client.chat.completions.create(**kwargs)
+    except Exception:
+        # Some gateways (e.g. gpt-6.2-sol via wqsoftware) reject max_tokens or temperature.
+        kwargs.pop("temperature", None)
+        try:
+            response = client.chat.completions.create(**kwargs)
+        except Exception:
+            kwargs.pop("max_tokens", None)
+            response = client.chat.completions.create(**kwargs)
     return response.choices[0].message.content or ""
+
+
+def _heuristic_bilingual_terms(
+    product_name: str, product_description: str
+) -> Tuple[str, str, List[Dict[str, str]]]:
+    """Fallback when the LLM fails to return usable bilingual search terms."""
+    blob = f"{product_name}\n{product_description or ''}".strip()
+    has_cjk = bool(re.search(r"[\u4e00-\u9fff]", blob))
+    has_en = bool(re.search(r"[A-Za-z]{3,}", blob))
+    zh = product_name if has_cjk else product_name
+    en = product_name if has_en or not has_cjk else product_name
+    claims: List[Dict[str, str]] = []
+    for line in split_user_items(product_description or ""):
+        line_cjk = bool(re.search(r"[\u4e00-\u9fff]", line))
+        line_en = bool(re.search(r"[A-Za-z]{3,}", line))
+        claims.append(
+            {
+                "text": line,
+                "kind": "feature",
+                "terms_zh": line if line_cjk else "",
+                "terms_en": line if line_en else line,
+            }
+        )
+    return zh, en, claims
 
 
 def expand_bilingual_terms(
     product_name: str, product_description: str, api_key: str, base_url: str, model: str
 ) -> Tuple[str, str, List[Dict[str, str]]]:
     prompt = (
-        "User text may be Chinese, English, or mixed. Return JSON only:\n"
+        "User text may be Chinese, English, or mixed. Return JSON only (no markdown, no commentary):\n"
         "{\"product_zh\":\"...\",\"product_en\":\"...\","
         "\"claims\":[{\"text\":\"...\",\"kind\":\"tech_innovation|user_benefit|feature\","
         "\"terms_zh\":\"...\",\"terms_en\":\"...\"}]}\n"
+        "product_en must be a natural English product/search phrase for US consumer media "
+        "(Reddit, YouTube, Amazon reviews). product_zh is the Chinese search phrase.\n"
         "Extract EVERY concrete claim in the product description, especially technical innovations, "
         "mechanisms, materials, algorithms, structures. kind=tech_innovation for those. "
-        "terms_zh/en are search phrases for patents and reviews. No markdown.\n\n"
+        "terms_zh/en are short search phrases for patents and reviews.\n\n"
         f"name: {product_name}\n"
         f"description: {product_description or ''}"
     )
     try:
-        raw = _call_llm(prompt, api_key, base_url, model, max_tokens=900, temperature=0.1)
+        # gpt-6.2-sol can be wordier than DeepSeek; give headroom so JSON is not truncated.
+        raw = _call_llm(prompt, api_key, base_url, model, max_tokens=2500, temperature=0.1)
         data = extract_json_object(raw)
         zh = str(data.get("product_zh") or "").strip()
         en = str(data.get("product_en") or "").strip()
@@ -760,10 +797,11 @@ def expand_bilingual_terms(
                     "terms_en": str(item.get("terms_en") or text).strip(),
                 }
             )
-        return zh or product_name, en or product_name, claims
+        if zh or en or claims:
+            return zh or product_name, en or product_name, claims
     except Exception:
         pass
-    return product_name, product_name, []
+    return _heuristic_bilingual_terms(product_name, product_description)
 
 
 def score_rubric_markdown(lang: str, search_n: int) -> str:
@@ -1061,7 +1099,7 @@ def build_voc_excel_bytes(
 
 def set_app_language(lang: str) -> None:
     if lang not in ("zh", "en"):
-        lang = "zh"
+        lang = "en"
     st.session_state.lang = lang
     st.query_params["lang"] = lang
 
@@ -1076,9 +1114,9 @@ def _title_html(label: str) -> str:
 
 
 def render_innovation_app(*, embedded: bool = False) -> None:
-    lang = st.session_state.get("lang", "zh")
+    lang = st.session_state.get("lang", "en")
     if lang not in TEXTS:
-        lang = "zh"
+        lang = "en"
         st.session_state.lang = lang
     t = TEXTS[lang]
     api_key, base_url, model = _ai_config()
@@ -1165,12 +1203,15 @@ def render_innovation_app(*, embedded: bool = False) -> None:
         product_name = st.text_input(t["product_name"], placeholder=t["product_name_ph"], key="inn_product_name")
         product_description = st.text_area(t["product_desc"], placeholder=t["product_desc_ph"], height=80, key="inn_product_desc")
         st.markdown(f"**{t['target_markets']}**")
+        # SBD is US-led: default to United States (English UI) or 美国 (Chinese UI).
+        us_default = "United States" if lang == "en" else "美国"
+        market_default = [us_default] if us_default in t["market_options"] else [t["market_options"][0]]
         selected_markets = st.multiselect(
             t["target_markets"],
             options=t["market_options"],
-            default=[t["market_options"][0]],
+            default=market_default,
             label_visibility="collapsed",
-            key="inn_markets",
+            key="inn_markets_v2",
         )
         custom_market = st.text_input(t["custom_market"], key="inn_custom_market")
         target_users = st.text_input(t["target_users"], placeholder=t["target_users_ph"], key="inn_target_users")
@@ -1391,7 +1432,9 @@ def render_innovation_app(*, embedded: bool = False) -> None:
         search_n = st.session_state.get("innovation_search_n")
         if search_n is not None:
             st.caption(
-                f"网页检索命中 {search_n} 条（中文+英文，按市场）" if lang == "zh" else f"Web VOC hits: {search_n} (Chinese + English, by market)"
+                f"网页检索命中 {search_n} 条（按市场；美国优先 Reddit/YouTube/Amazon）"
+                if lang == "zh"
+                else f"Web VOC hits: {search_n} (by market; US priority Reddit/YouTube/Amazon)"
             )
         st.markdown("---")
         st.markdown(report)
@@ -1457,7 +1500,7 @@ def run_standalone() -> None:
     else:
         st.session_state.username = st.session_state.get("username") or "User"
     if "lang" not in st.session_state or st.session_state.lang not in ("zh", "en"):
-        set_app_language(user.get("lang") or "zh")
+        set_app_language(user.get("lang") or "en")
     if user.get("organization_id"):
         st.session_state.organization_id = user["organization_id"]
     st.session_state.trials_left = user.get("trials_left", 0)

@@ -7,7 +7,8 @@ Independent Streamlit app (not TechLife SSO). Assessment, Word, and Excel match 
 - Apply with email → admin approves.
 - Initial password: `1234567`. Users change it after login.
 - Same browser stays signed in about 30 days.
-- Top right: 中文 / English / ⚙️ admin (`Laurence_ku`).
+- UI defaults to **English**. Top right: 中文 / English / ⚙️ admin (`Laurence_ku`).
+- VOC web search prioritizes US consumer media (Reddit, YouTube, Amazon) when United States is selected.
 
 ## Setup
 
