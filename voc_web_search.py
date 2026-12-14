@@ -328,8 +328,16 @@ def _ddg_search(query: str, region: str, max_results: int) -> List[Dict[str, str
         raise RuntimeError("missing_ddgs") from exc
 
     rows: List[Dict[str, str]] = []
-    with DDGS() as client:
-        for item in client.text(query, region=region, max_results=max_results, safesearch="moderate"):
+    with DDGS(timeout=15) as client:
+        try:
+            results = list(client.text(query, region=region, max_results=max_results, safesearch="moderate"))
+        except Exception as exc:
+            # DDGS raises this for an empty result set as well as real failures.
+            # Empty indexed content is a visible zero, not a transport error.
+            if type(exc).__name__ in {"DDGSException", "DuckDuckGoSearchException"} and str(exc).strip().lower() in {"no results found.", "no results found"}:
+                return []
+            raise
+        for item in results:
             rows.append(
                 {
                     "title": (item.get("title") or "").strip(),
@@ -367,8 +375,8 @@ def search_market_voc(
     per_lang = int(
         max_queries_per_lang if max_queries_per_lang is not None else profile.get("max_queries_per_lang", 5)
     )
-    zh_hints = (hints_override or {}).get("zh") or profile["site_hints_zh"]
-    en_hints = (hints_override or {}).get("en") or profile["site_hints_en"]
+    zh_hints = (hints_override or {}).get("zh", profile["site_hints_zh"])
+    en_hints = (hints_override or {}).get("en", profile["site_hints_en"])
 
     # Prefer English US media for USA: run EN queries first and give them the full budget.
     if profile.get("prefer_en"):
@@ -423,49 +431,15 @@ def search_all_markets(
     product_zh: str,
     product_en: str,
     extra_terms: Optional[List[str]] = None,
+    *,
+    pain_terms: Optional[List[Dict[str, str]]] = None,
+    on_progress=None,
 ) -> Dict[str, Any]:
-    all_hits: List[Dict[str, str]] = []
-    all_errors: List[str] = []
-    by_market: Dict[str, List[Dict[str, str]]] = {}
-    extras = [t.strip() for t in (extra_terms or []) if t and t.strip()][:6]
-    for market in markets:
-        market_key = normalize_market_key(market)
-        hits, errors = search_market_voc(market, product_zh, product_en)
-        for term in extras:
-            if market_key == "usa":
-                # Pain hypotheses on USA: force Reddit / YouTube / Amazon coverage.
-                more, more_err = search_market_voc(
-                    market,
-                    term,
-                    term,
-                    max_per_query=5,
-                    max_queries_per_lang=3,
-                    hints_override={"en": _US_VOC_EXTRA_HINTS, "zh": []},
-                )
-            else:
-                more, more_err = search_market_voc(
-                    market, term, term, max_per_query=3, max_queries_per_lang=2
-                )
-            hits.extend(more)
-            errors.extend(more_err)
-        # De-dup after extras so n reflects unique URLs.
-        deduped: List[Dict[str, str]] = []
-        seen_urls = set()
-        for hit in hits:
-            key = hit.get("url") or f"{hit.get('title')}|{hit.get('snippet')}"
-            if not key or key in seen_urls:
-                continue
-            seen_urls.add(key)
-            deduped.append(hit)
-        by_market[market] = deduped
-        all_hits.extend(deduped)
-        all_errors.extend(errors)
-    return {
-        "n": len(all_hits),
-        "hits": all_hits,
-        "by_market": by_market,
-        "errors": all_errors,
-    }
+    from voc_evidence import fallback_pain_terms, run_search
+
+    return run_search(markets, product_zh, product_en,
+                      pain_terms if pain_terms is not None else fallback_pain_terms(extra_terms or []),
+                      MARKET_PROFILES, normalize_market_key, _ddg_search, on_progress=on_progress)
 
 
 def search_patents_and_competitors(
@@ -567,11 +541,11 @@ def format_search_block(payload: Dict[str, Any], lang: str) -> str:
         )
 
     lines = [f"WEB_VOC_COUNT={payload['n']}", "WEB_VOC_ITEMS_START"]
-    for i, hit in enumerate(payload["hits"][:180], start=1):
+    for i, hit in enumerate(payload["hits"], start=1):
         lines.append(
             f"{i}. market={hit['market']} lang={hit['query_lang']} "
             f"platform={hit['platform']} type={hit['content_type']} "
-            f"title={hit['title']} snippet={hit['snippet'][:220]} url={hit['url']}"
+            f"title={hit['title']} snippet={hit['snippet']} url={hit['url']}"
         )
     lines.append("WEB_VOC_ITEMS_END")
     if payload.get("errors"):
@@ -644,4 +618,10 @@ def format_channel_guide(markets: List[str], lang: str) -> str:
         label = profile["label_zh"] if lang == "zh" else profile["label_en"]
         channels = profile.get("info_channels_zh" if lang == "zh" else "info_channels_en") or []
         lines.append(f"- {label} ({market}): " + "；".join(channels) if lang == "zh" else f"- {label} ({market}): " + "; ".join(channels))
+        if normalize_market_key(market) == "usa":
+            from voc_evidence import US_SOURCES
+
+            lines.append("- Public-source query coverage: " + "; ".join(name for name, _, _ in US_SOURCES))
+            lines.append("- LINE/Facebook/Instagram/TikTok/X: indexed public pages only; private groups and unindexed comments are not covered.")
+            lines.append("- Safety agencies are contextual sources, not independent user reviews. A query attempt with no results is not coverage of actual content.")
     return "\n".join(lines)

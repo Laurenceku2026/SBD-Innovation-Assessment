@@ -19,10 +19,17 @@ import streamlit as st
 from voc_web_search import (
     extract_json_object,
     format_channel_guide,
-    format_search_block,
     format_tech_block,
     search_all_markets,
     search_patents_and_competitors,
+)
+from voc_evidence import (
+    evidence_summary_markdown,
+    expand_pain_terms,
+    hypothesis_coverage,
+    review_evidence,
+    review_prompt_block,
+    source_coverage,
 )
 from portal_enterprise_ui import (
     ensure_enterprise_session_defaults,
@@ -224,12 +231,12 @@ def voc_block_for_prompt(parsed: Dict[str, Any], lang: str) -> str:
     if parsed["n"] <= 0:
         if lang == "zh":
             return (
-                "【VOC 原文】未提供。所有痛点必须标记证据等级 L4（模型假设），"
-                "提及频率写“未知”，证据条数 n=0，样本量 N=0，不得编造评论条数或 URL。"
+                "【用户粘贴的 VOC 原文】未提供。仅此来源为空，不覆盖网页检索证据。"
+                "使用网页摘要核对账本中的 n/N；没有支持证据的痛点保留为未验证假设。不得编造评论条数或 URL。"
             )
         return (
-            "[VOC corpus] Not provided. Mark every pain point as evidence grade L4 (model hypothesis). "
-            "Frequency = Unknown, n=0, N=0. Do not invent review counts or URLs."
+            "[User-pasted VOC] Not provided. Only this source is empty; this does not override web evidence. "
+            "Use n/N from the reviewed web evidence ledger. Unsupported pains remain unverified. Do not invent review counts or URLs."
         )
     lines = [
         f"VOC_PASTED_COUNT={parsed['n']}",
@@ -348,7 +355,9 @@ Desirability=痛点与 VOC；Viability=创新的商业价值；Feasibility=技�
 4. Viability 分 V：有证据时 V=0.4×W + 0.3×可触达/渠道 + 0.3×单位经济；缺证据写未知。
 5. Feasibility 分 T：T=0.4×技术就绪 + 0.3×IP空白 + 0.3×与竞品可差异化。用户声称的技术若专利/竞品已占，T 必须下调。
 6. 创新指数 I=0.4×D + 0.3×V + 0.3×T（D/V/T 各 1–10）。三支柱都高才建议投入。
-7. 竞品分析每市场至少 3 个。表格不得空。不要输出标题和基本信息表，从「量化总览」开始。
+7. 尽量提供每市场3个有证据竞品；不足时明确缺口。缺失数据写未知，不补编。不要输出标题和基本信息表，从「量化总览」开始。
+8. 目标用户：{target_users}。目标市场：{target_markets}。逐项检查目标用户相关性。网页条数不是独立用户人数。
+9. SEARCH_BLOCK 是全部检索摘要分批核对后的账本。n/N/F 以程序账本为准，不自行重数或使用总检索数替换 N。必须保留每条输入痛点，即使未找到或核对未完成；单列新发现痛点和反证。证据不足时写未知，竞品不足3个时如实说明缺口，不得补编。
 
 ## 量化总览
 先给创新指数 I 和三支柱表：支柱、1-10分、一句话、主要检索证据、最大缺口。并写清 I 的计算。
@@ -361,14 +370,14 @@ Desirability=痛点与 VOC；Viability=创新的商业价值；Feasibility=技�
 ## D1 用户痛点假设核对（必须覆盖全部用户填写项）
 用户认为的痛点如下（假设，待检索证明）：
 {user_pains}
-列：用户原话、检索判定、n（该痛点命中条数）、N（本次 VOC 总条数={search_n}）、r=n/N、F(1-10)、S(1-10)、U(1-10)、W(1-10)、P、是否≥阈值 {pain_threshold}、证据等级、引用。未印证则 P 不可用于抬高 D。禁止把 n 直接当作 F。
+列：用户原话、检索判定、n（账本中支持/部分支持该痛点的网页数）、N（相关已核对非安全背景网页={search_n}）、r=n/N、F(1-10)、S(1-10)、U(1-10)、W(1-10)、P、是否≥阈值 {pain_threshold}、证据等级、引用。未印证则 P 不可用于抬高 D。禁止把 n 直接当作 F。
 
 ## D1b 产品描述补充主张
 产品简要描述：{product_description}
 仅补充用户痛点框未覆盖的主张。
 
 ## D2 检索获得的 VOC（唯一证据来源）
-每市场：信息渠道、检索结果、该市场痛点。美国市场优先 Reddit / YouTube / Amazon 等消费者媒体。跨市场汇总。网页 VOC {search_n} 条。必须区分：印证了用户假设的、以及用户没写但检索发现的新痛点。
+每市场：信息渠道、检索结果、该市场痛点。美国市场覆盖所有实际检索来源，含 Reddit / YouTube / Amazon 等。相关已核对非安全背景网页 {search_n} 条；完整检索数与核对失败数见账本。必须区分：印证了用户假设的、以及用户没写但检索发现的新痛点。
 
 ## D3 信息获取渠道（尽量列全）
 每市场一张表。必须覆盖 CHANNEL_GUIDE。
@@ -455,7 +464,9 @@ Hard rules:
 4. Viability V = 0.4*WTP + 0.3*reach/channel + 0.3*unit economics when evidence exists.
 5. Feasibility T = 0.4*tech readiness + 0.3*IP white space + 0.3*differentiability. If patents/competitors already own the claimed tech, lower T.
 6. Innovation index I = 0.4*D + 0.3*V + 0.3*T (each pillar 1–10). Recommend development only if all three are strong.
-7. At least 3 competitors per market. No empty cells. Start from "Quantification overview". No title/basics table.
+7. Aim for 3 evidenced competitors per market; explicitly report any shortfall. Missing data stays unknown. Start from "Quantification overview". No title/basics table.
+8. Target users: {target_users}. Target markets: {target_markets}. Check relevance to these users; documents are not independent customers.
+9. SEARCH_BLOCK is a ledger from batch review of all retrieved snippets. Use its computed n/N/F exactly; do not recount or replace N with retrieved total. Keep EVERY input pain, including not-found/incomplete rows. Separately show new discoveries and contradictions. Mark unsupported S/U/W unknown. If fewer than 3 competitors are evidenced, report the gap rather than inventing entries.
 
 ## Quantification overview
 Give I and a three-pillar table (score, one-liner, search evidence, biggest gap). Show I arithmetic.
@@ -465,11 +476,11 @@ Then a hypothesis-check table: user pain hypotheses, user tech claims, search ve
 ## D1 Check every user-stated pain HYPOTHESIS
 User-believed pains (hypotheses to prove or disprove):
 {user_pains}
-Columns: user wording, verdict, n (hits for this pain), N (total VOC hits this run={search_n}), r=n/N, F(1-10), S(1-10), U(1-10), W(1-10), P, ≥threshold {pain_threshold}?, evidence grade, citation. Never use raw n as F.
+Columns: user wording, verdict, n (unique documents supporting or partially supporting this pain), N (relevant reviewed non-safety documents this run={search_n}), r=n/N, F(1-10), S(1-10), U(1-10), W(1-10), P, ≥threshold {pain_threshold}?, evidence grade, citation. Never use raw n as F. Documents are not independent customers.
 Unsupported rows must not raise D.
 ## D1b Extra claims from the short description only if not already in the pain box.
 Product description: {product_description}
-## D2 VOC obtained by search (the only evidence source). Prefer US consumer/media channels (Reddit, YouTube, Amazon, Home Depot/Lowe's, forums) when the United States is a target market. {search_n} hits. Separate: supports user hypothesis vs newly discovered pains.
+## D2 VOC obtained by search (the only evidence source). Cover the actual US retail/community/video/editorial/complaint/public-social sources. {search_n} relevant reviewed non-safety documents; total retrieved and failed reviews are separate ledger counts. Separate: supports user hypothesis vs newly discovered pains.
 ## D3 Information channels — cover CHANNEL_GUIDE
 <<<CHANNEL_GUIDE>>>
 ## D4 JTBD by market
@@ -533,7 +544,7 @@ TEXTS = {
 
 **如何量化创新**
 - **P = 0.3×F + 0.3×S + 0.2×U + 0.2×W**。这里的 0.3/0.2 是**权重**。F、S、U、W 都必须先变成 **1–10 分**，所以 P 最大为 10，不会出现「次数×0.3>10」。
-- **F 频次分**：不是提及次数。设本次 VOC 总条数为 N，该痛点命中 n 条，**r = n/N**。N≥8 且 n≥1 时 **F = min(10, max(1, round(10×r/0.30)))**（占比 30% 即为 10 分）。N 太小或 n=0 → F 未知。
+- **F 频次分**：不是提及次数。N 为相关已核对非安全背景网页数，n 为其中支持/部分支持该痛点的网页数，**r = n/N**。网页数不是用户人数。N≥8 且 n≥1 时 **F = min(10, max(1, round(10×r/0.30)))**。N 太小或 n=0 → F 未知。
 - **S 严重度分（1–10）**：看这 n 条里后果有多糟（安全/退货/不可用→高；轻微抱怨→低）。没有后果用语 → 未知。
 - **U 未满足分（1–10）**：这 n 条里有多少在说现有产品/竞品没解决。u=未解决条数/n，**U = min(10, max(1, round(10×u)))**。看不出 → 未知。
 - **W 付费意愿分（1–10）**：只看是否出现愿加价、会买、换品、嫌贵但仍要解决。完全没有价格/购买用语 → 未知。
@@ -632,7 +643,7 @@ TEXTS = {
 
 **How innovation is quantified**
 - **P = 0.3×F + 0.3×S + 0.2×U + 0.2×W**. The 0.3/0.2 are **weights**. F, S, U, W are first scaled to **1–10**, so P cannot exceed 10. Raw mention count is never multiplied.
-- **F frequency score**: not the raw count. N = VOC hits this run, n = hits for this pain, **r = n/N**. If N≥8 and n≥1, **F = min(10, max(1, round(10×r/0.30)))** (30% share = 10). Else F unknown.
+- **F frequency score**: N = relevant reviewed non-safety documents, n = those supporting/partly supporting this pain, **r = n/N**. Documents are not customers. If N≥8 and n≥1, **F = min(10, max(1, round(10×r/0.30)))** (30% share = 10). Else F unknown.
 - **S severity (1–10)**: how bad the consequence is in those n snippets (safety/returns/unusable high; mild gripe low). No consequence language → unknown.
 - **U unmet (1–10)**: share of the n snippets saying current/competitor products fail. u = unsolved/n, **U = min(10, max(1, round(10×u)))**. Cannot tell → unknown.
 - **W WTP (1–10)**: only if text shows pay-more / would-buy / switch / too-expensive-but-need-it. No price or purchase language → unknown.
@@ -809,7 +820,7 @@ def score_rubric_markdown(lang: str, search_n: int) -> str:
     if lang == "zh":
         return f"""**F/S/U/W 都是 1–10 分，不是原始次数。** 公式里的 0.3、0.2 是权重，因此 **P 落在 1–10**，不会出现「提及次数×0.3>10」。
 
-本次网页 VOC 总条数 **N = {n_total}**。对每一条痛点，n = SEARCH_BLOCK 中明确提到该痛点的条数（禁止虚构 n）。**r = n/N**。
+本次已核对且相关的非安全背景网页 **N = {n_total}**。n/N/F 使用 SEARCH_BLOCK 程序账本；网页数不是独立用户或评论人数。**r = n/N**。
 
 | 符号 | 数据怎么来 | 如何变成 1–10 分 |
 |------|------------|------------------|
@@ -821,7 +832,7 @@ def score_rubric_markdown(lang: str, search_n: int) -> str:
 **P = 0.3×F + 0.3×S + 0.2×U + 0.2×W**。任一维为未知则 P=不可计算。报告表格必须同时给出 n、N、r、F、S、U、W、P。"""
     return f"""**F, S, U, W are 1–10 scores, not raw counts.** The 0.3 and 0.2 in P are weights, so **P stays in 1–10**. Never do 0.3 × mention-count.
 
-Total web VOC hits this run **N = {n_total}**. For each pain, n = SEARCH_BLOCK hits that mention it (do not invent n). **r = n/N**.
+Relevant reviewed non-safety documents this run **N = {n_total}**. Use n/N/F from the computed SEARCH_BLOCK ledger. Documents are not independent customers/reviews. **r = n/N**.
 
 | Symbol | Data | Scale to 1–10 |
 |------|------|------|
@@ -967,10 +978,12 @@ def build_voc_excel_bytes(
     user_tech: List[str] | None = None,
     markets: List[str],
     meta: Dict[str, Any],
+    evidence_review: Dict[str, Any] | None = None,
 ) -> bytes:
     import pandas as pd
 
-    voc_cols = ["id", "source", "market", "query_lang", "channel", "content_type", "title", "text", "url", "query"]
+    voc_cols = ["id", "evidence_id", "source", "market", "markets", "query_lang", "channel", "content_type", "title", "text", "url", "query",
+                "canonical_url", "query_ids", "hypothesis_ids", "review_status", "relevant", "retrieved_at", "evidence_unit"]
     paste_rows = []
     for i, item in enumerate(pasted.get("items") or [], start=1):
         paste_rows.append(
@@ -1001,6 +1014,8 @@ def build_voc_excel_bytes(
                 "text": hit.get("snippet") or "",
                 "url": hit.get("url") or "",
                 "query": hit.get("query") or "",
+                **{key: (json.dumps(hit.get(key), ensure_ascii=False) if isinstance(hit.get(key), list) else hit.get(key))
+                   for key in ("evidence_id", "markets", "canonical_url", "query_ids", "hypothesis_ids", "review_status", "relevant", "retrieved_at", "evidence_unit")},
             }
         )
     tech_rows = []
@@ -1093,8 +1108,59 @@ def build_voc_excel_bytes(
             writer, index=False, sheet_name="Info_channels"
         )
         pd.DataFrame(method).to_excel(writer, index=False, sheet_name="Scoring_method")
+        pd.DataFrame(search_payload.get("query_log") or []).to_excel(writer, index=False, sheet_name="Search_queries")
+        pd.DataFrame(search_payload.get("pain_terms") or []).to_excel(writer, index=False, sheet_name="Pain_search_terms")
+        pd.DataFrame(source_coverage(search_payload)).to_excel(writer, index=False, sheet_name="Source_coverage")
+        if evidence_review is not None:
+            pd.DataFrame(hypothesis_coverage(search_payload, evidence_review)).to_excel(writer, index=False, sheet_name="Pain_review")
+            pd.DataFrame(evidence_review["links"]).to_excel(writer, index=False, sheet_name="Pain_evidence_links")
+            pd.DataFrame(evidence_review["discoveries"]).to_excel(writer, index=False, sheet_name="Discovered_pains")
+            pd.DataFrame(evidence_review["review_errors"]).to_excel(writer, index=False, sheet_name="Review_errors")
+            pd.DataFrame([{
+                **{key: evidence_review[key] for key in ("retrieved_n", "reviewed_n", "relevant_n", "unreviewed_n")},
+                "counting_unit": "canonical search-result document; not independent customers",
+                "evidence_scope": "title and search snippet only; private groups/comments not accessed",
+            }]).to_excel(writer, index=False, sheet_name="Evidence_counts")
     buf.seek(0)
     return buf.getvalue()
+
+
+def render_evidence_panel(payload: Dict[str, Any], review: Dict[str, Any] | None, lang: str) -> None:
+    """Expose search results even when report generation or batch review fails."""
+    import pandas as pd
+
+    zh = lang == "zh"
+    st.markdown("### 检索覆盖与痛点证据" if zh else "### Search coverage and pain evidence")
+    st.caption("这里的条数是去重网页/搜索摘要，不是独立用户或完整评论数。公开社交内容可能无法被搜索引擎索引。"
+               if zh else "Counts are unique web documents/search snippets, not independent customers or full reviews. Public social content may not be indexed.")
+    a, b, c = st.columns(3)
+    a.metric("去重网页" if zh else "Unique documents", payload.get("n", 0))
+    b.metric("已核对摘要" if zh else "Reviewed snippets", review["reviewed_n"] if review else 0)
+    c.metric("相关网页 N" if zh else "Relevant documents N", review["relevant_n"] if review else 0)
+    if review and review["unreviewed_n"]:
+        st.warning((f'{review["unreviewed_n"]} 条摘要未完成核对，已在 Excel 标明；不能当作已验证。' if zh else
+                    f'{review["unreviewed_n"]} snippets could not be reviewed; see Excel. They are not verified evidence.'))
+    if payload.get("errors"):
+        st.warning(f'{len(payload["errors"])} ' + ("条检索请求失败，详情见检索日志。" if zh else "search requests failed; see the query log."))
+    if review:
+        st.markdown("#### 输入痛点逐项核对" if zh else "#### Every input pain")
+        st.dataframe(pd.DataFrame(hypothesis_coverage(payload, review)), use_container_width=True, hide_index=True)
+        with st.expander("检索发现的新痛点" if zh else "New pains discovered", expanded=True):
+            st.dataframe(pd.DataFrame(review["discoveries"]), use_container_width=True, hide_index=True)
+        with st.expander("痛点原文与证据链接" if zh else "Pain excerpts and evidence links"):
+            st.dataframe(pd.DataFrame(review["links"]), use_container_width=True, hide_index=True)
+    with st.expander("各市场和来源的实际覆盖（含零结果）" if zh else "Market/source coverage (including zero results)", expanded=True):
+        st.dataframe(pd.DataFrame(source_coverage(payload)), use_container_width=True, hide_index=True)
+    with st.expander("所有检索结果与核对状态" if zh else "All retrieved documents and review status"):
+        st.dataframe(pd.DataFrame(payload.get("hits", [])), use_container_width=True, hide_index=True)
+    with st.expander("中英文痛点检索词与查询日志" if zh else "Bilingual pain terms and query log"):
+        st.dataframe(pd.DataFrame(payload.get("pain_terms", [])), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(payload.get("query_log", [])), use_container_width=True, hide_index=True)
+    excel_bytes = st.session_state.get("innovation_voc_excel")
+    if excel_bytes:
+        st.download_button("下载完整证据与核对 Excel" if zh else "Download complete evidence and audit Excel",
+                           data=excel_bytes, file_name="Innovation_VOC_evidence.xlsx",
+                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="inn_evidence_download")
 
 
 # Bump when the product default language policy changes so stale zh session/URL prefs reset.
@@ -1217,6 +1283,11 @@ def render_innovation_app(*, embedded: bool = False) -> None:
     render_enterprise_main_brand()
     st.markdown(_title_html(t["title"]), unsafe_allow_html=True)
     st.caption(t["input_lang_hint"])
+    st.caption(
+        "美国市场覆盖零售评论、论坛、视频、测评媒体、投诉及公开社交内容；痛点将中英文互查。LINE 等仅检索可公开索引页面。"
+        if lang == "zh" else
+        "US search covers retail reviews, forums, video, editorial reviews, complaints and indexed public social pages. Each pain is searched in Chinese and English; LINE/private groups are not directly accessed."
+    )
 
     st.markdown(f"### {t['input_title']}")
     col1, col2 = st.columns(2)
@@ -1247,11 +1318,11 @@ def render_innovation_app(*, embedded: bool = False) -> None:
     with col_pain:
         st.markdown(f"#### {t['user_pains']}")
         st.caption(t["user_pains_caption"])
-        user_pains_raw = st.text_area("", placeholder=t["user_pains_ph"], height=120, key="inn_user_pains")
+        user_pains_raw = st.text_area(t["user_pains"], label_visibility="collapsed", placeholder=t["user_pains_ph"], height=120, key="inn_user_pains")
     with col_tech_in:
         st.markdown(f"#### {t['user_tech']}")
         st.caption(t["user_tech_caption"])
-        user_tech_raw = st.text_area("", placeholder=t["user_tech_ph"], height=120, key="inn_user_tech")
+        user_tech_raw = st.text_area(t["user_tech"], label_visibility="collapsed", placeholder=t["user_tech_ph"], height=120, key="inn_user_tech")
 
     st.markdown(f"#### {t['tech_capability']}")
     col3, col4 = st.columns(2)
@@ -1268,7 +1339,7 @@ def render_innovation_app(*, embedded: bool = False) -> None:
         sales_target = st.text_input(t["sales_target"], placeholder=t["sales_target_ph"], key="inn_sales")
 
     st.markdown(f"#### {t['other_info']}")
-    additional_info = st.text_area("", placeholder=t["other_ph"], height=80, key="inn_other")
+    additional_info = st.text_area(t["other_info"], label_visibility="collapsed", placeholder=t["other_ph"], height=80, key="inn_other")
 
     st.markdown(f"#### {t['pain_threshold_label']}")
     st.caption(t["pain_threshold_help"])
@@ -1304,6 +1375,8 @@ def render_innovation_app(*, embedded: bool = False) -> None:
                 st.error(error_msg)
             else:
                 progress = progress_slot.progress(0, text=t["progress_preparing"])
+                for stale_key in ("innovation_report", "innovation_search_payload", "innovation_evidence_review", "innovation_voc_excel", "innovation_method"):
+                    st.session_state.pop(stale_key, None)
                 try:
                     markets = list(selected_markets)
                     if custom_market.strip():
@@ -1340,13 +1413,39 @@ def render_innovation_app(*, embedded: bool = False) -> None:
                             )
                             existing.add(item.lower())
                     progress.progress(20, text=t["progress_search"])
-                    search_payload = search_all_markets(
-                        markets, product_zh, product_en, extra_terms=user_pain_items
+                    pain_terms = expand_pain_terms(
+                        user_pain_items,
+                        lambda p: _call_llm(p, api_key, base_url, model, max_tokens=4000, temperature=0.1),
                     )
-                    progress.progress(40, text=t["progress_search"])
+                    search_payload = search_all_markets(
+                        markets, product_zh, product_en, extra_terms=user_pain_items, pain_terms=pain_terms,
+                        on_progress=lambda done, total: progress.progress(
+                            20 + int(15 * done / max(1, total)),
+                            text=(f"中英文检索 {done}/{total}" if lang == "zh" else f"Bilingual search {done}/{total}")),
+                    )
+                    st.session_state.innovation_search_payload = search_payload
+                    # Save evidence before AI review so it remains downloadable if AI fails.
+                    st.session_state.innovation_voc_excel = build_voc_excel_bytes(
+                        lang=lang, pasted=parsed_voc, search_payload=search_payload, user_pains=user_pain_items,
+                        user_tech=user_tech_items, markets=markets, meta={"pain_threshold": float(pain_threshold), "top_n": int(top_n)},
+                    )
+                    evidence_review = review_evidence(
+                        search_payload, pain_terms, product_name, target_users,
+                        lambda p: _call_llm(p, api_key, base_url, model, max_tokens=9000, temperature=0.1),
+                        on_progress=lambda done, total: progress.progress(
+                            35 + int(15 * done / max(1, total)),
+                            text=(f"分批核对摘要 {done}/{total}" if lang == "zh" else f"Reviewing snippet batches {done}/{total}")),
+                    )
+                    st.session_state.innovation_evidence_review = evidence_review
+                    st.session_state.innovation_voc_excel = build_voc_excel_bytes(
+                        lang=lang, pasted=parsed_voc, search_payload=search_payload, user_pains=user_pain_items,
+                        user_tech=user_tech_items, markets=markets, meta={"pain_threshold": float(pain_threshold), "top_n": int(top_n)},
+                        evidence_review=evidence_review,
+                    )
+                    progress.progress(50, text=t["progress_search"])
                     tech_payload = search_patents_and_competitors(product_zh, product_en, claims)
                     voc_block = voc_block_for_prompt(parsed_voc, lang)
-                    search_block = format_search_block(search_payload, lang)
+                    search_block = review_prompt_block(search_payload, evidence_review)
                     tech_block = format_tech_block(tech_payload, claims, lang)
                     channel_guide = format_channel_guide(markets, lang)
                     template = REPORT_PROMPT_ZH if lang == "zh" else REPORT_PROMPT_EN
@@ -1372,19 +1471,21 @@ def render_innovation_app(*, embedded: bool = False) -> None:
                             sales_target=sales_target or missing,
                             additional_info=additional_info or missing,
                             voc_n=parsed_voc["n"],
-                            search_n=search_payload.get("n", 0),
+                            search_n=evidence_review["relevant_n"],
                             voc_channel_counts=json.dumps(parsed_voc["by_channel"], ensure_ascii=False),
                             pain_threshold=pain_threshold,
                             top_n=int(top_n),
                         )
                         .replace("<<<VOC_BLOCK>>>", voc_block)
                         .replace("<<<SEARCH_BLOCK>>>", search_block)
-                        .replace("<<<SCORE_RUBRIC>>>", score_rubric_markdown(lang, int(search_payload.get("n") or 0)))
+                        .replace("<<<SCORE_RUBRIC>>>", score_rubric_markdown(lang, evidence_review["relevant_n"]))
                         .replace("<<<TECH_BLOCK>>>", tech_block)
                         .replace("<<<CHANNEL_GUIDE>>>", channel_guide)
                     )
                     progress.progress(55, text=t["progress_analyzing"])
                     body = _call_llm(prompt, api_key, base_url, model)
+                    if not body.strip():
+                        raise ValueError("AI returned an empty report; search evidence is available below.")
                     progress.progress(85, text=t["progress_finishing"])
                     if lang == "zh":
                         current_date = datetime.now().strftime("%Y年%m月%d日")
@@ -1417,9 +1518,9 @@ def render_innovation_app(*, embedded: bool = False) -> None:
                         top_n=int(top_n),
                     )
                     method = scoring_method_markdown(
-                        lang, float(pain_threshold), int(top_n), int(search_payload.get("n") or 0)
+                        lang, float(pain_threshold), int(top_n), evidence_review["relevant_n"]
                     )
-                    report = header + "\n---\n\n" + body.lstrip()
+                    report = header + "\n---\n\n" + evidence_summary_markdown(search_payload, evidence_review, lang) + "\n\n---\n\n" + body.lstrip()
                     st.session_state.innovation_report = report
                     st.session_state.innovation_report_lang = lang
                     st.session_state.innovation_product_name = product_name
@@ -1435,6 +1536,7 @@ def render_innovation_app(*, embedded: bool = False) -> None:
                         user_tech=user_tech_items,
                         markets=markets,
                         meta={"pain_threshold": float(pain_threshold), "top_n": int(top_n)},
+                        evidence_review=evidence_review,
                     )
                     progress.progress(100, text=t["generating"])
                     progress_slot.empty()
@@ -1442,6 +1544,9 @@ def render_innovation_app(*, embedded: bool = False) -> None:
                     progress_slot.empty()
                     st.error(f"{t['error_prefix']}{exc}")
 
+    search_payload = st.session_state.get("innovation_search_payload")
+    if search_payload is not None:
+        render_evidence_panel(search_payload, st.session_state.get("innovation_evidence_review"), lang)
     report = st.session_state.get("innovation_report")
     if report:
         report_lang = st.session_state.get("innovation_report_lang")
@@ -1454,9 +1559,9 @@ def render_innovation_app(*, embedded: bool = False) -> None:
         search_n = st.session_state.get("innovation_search_n")
         if search_n is not None:
             st.caption(
-                f"网页检索命中 {search_n} 条（按市场；美国优先 Reddit/YouTube/Amazon）"
+                f"去重检索网页 {search_n} 条；有效核对范围与分母 N 见上方证据面板。"
                 if lang == "zh"
-                else f"Web VOC hits: {search_n} (by market; US priority Reddit/YouTube/Amazon)"
+                else f"Unique retrieved documents: {search_n}; review coverage and denominator N are shown in the evidence panel."
             )
         st.markdown("---")
         st.markdown(report)
@@ -1500,6 +1605,8 @@ def render_innovation_app(*, embedded: bool = False) -> None:
             st.session_state.innovation_report = None
             st.session_state.innovation_voc_excel = None
             st.session_state.innovation_method = None
+            st.session_state.pop("innovation_search_payload", None)
+            st.session_state.pop("innovation_evidence_review", None)
             st.rerun()
     else:
         st.caption(t["footer"])
